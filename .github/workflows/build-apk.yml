@@ -1,0 +1,135 @@
+name: Build and Email News Portal APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "server.py"
+      - "index.html"
+      - "main.py"
+      - "icon.*"
+      - "app_icon.*"
+      - "logo.*"
+      - "static/**"
+      - "templates/**"
+      - "assets/**"
+      - "build_and_email.py"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build-and-email:
+    runs-on: ubuntu-latest
+
+    env:
+      ANDROIDAPI: "33"
+      NDKAPI: "21"
+      APP_BASE_VERSION: "1.0"
+      APP_PORT: "5000"
+      EMAIL_ATTACH_APK: "true"
+      P4A_REQUIREMENTS: "python3==3.11.6,pyjnius,hostpython3==3.11.6,requests,urllib3,charset-normalizer,idna,certifi,openssl"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Configure Android SDK paths
+        run: |
+          echo "ANDROIDSDK=$RUNNER_TEMP/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$RUNNER_TEMP/android-sdk" >> "$GITHUB_ENV"
+          echo "ANDROIDNDK=$RUNNER_TEMP/android-sdk/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/android-sdk/tools/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/android-sdk/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Ubuntu build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            unzip git zip autoconf automake build-essential patch libtool libtool-bin libltdl-dev \
+            pkg-config zlib1g-dev libncurses-dev libtinfo6 cmake libffi-dev libssl-dev lld ccache
+
+      - name: Cache Android SDK & NDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.ANDROIDSDK }}
+          key: android-sdk-33-ndk-25.2.9519653-v1
+
+      - name: Install Android Command Line Tools, Platform 33 & NDK r25b
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$ANDROIDSDK/cmdline-tools"
+          wget -q https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip -O cmdline-tools.zip
+          unzip -q -o cmdline-tools.zip -d "$ANDROIDSDK/cmdline-tools"
+          rm -f cmdline-tools.zip
+          rm -rf "$ANDROIDSDK/cmdline-tools/latest"
+          mv "$ANDROIDSDK/cmdline-tools/cmdline-tools" "$ANDROIDSDK/cmdline-tools/latest"
+          ln -sfn "$ANDROIDSDK/cmdline-tools/latest" "$ANDROIDSDK/tools"
+
+          yes | "$ANDROIDSDK/tools/bin/sdkmanager" --sdk_root="$ANDROIDSDK" --licenses > /dev/null
+          "$ANDROIDSDK/tools/bin/sdkmanager" --sdk_root="$ANDROIDSDK" \
+            "platforms;android-33" \
+            "build-tools;33.0.2" \
+            "ndk;25.2.9519653"
+
+      - name: Cache Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
+      - name: Restore python-for-android cache (overwritten each run)
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/python-for-android
+          key: p4a-newsportal-${{ github.run_id }}
+          restore-keys: |
+            p4a-newsportal-
+
+      - name: Install python-for-android, Pillow, and build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install python-for-android Pillow "setuptools>=40.8.0" wheel "Cython>=0.29,<3.1"
+
+      - name: Build News Portal APK and send via email
+        env:
+          SMTP_SERVER: ${{ secrets.SMTP_SERVER }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+        run: python build_and_email.py
+
+      - name: Upload APK artifact as backup
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NewsPortal-v1.0.${{ github.run_number }}-apk
+          path: dist_apk/*.apk
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Delete previous python-for-android caches before saving new cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh cache list --limit 100 --json id,key \
+            --jq '.[] | select(.key | startswith("p4a-newsportal-")) | .id' \
+            | xargs -r -n1 gh cache delete || true
