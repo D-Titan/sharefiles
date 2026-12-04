@@ -20,7 +20,7 @@ DIST_NAME = "familyhomeshare"
 
 def resolve_version() -> tuple[str, int]:
     """Generate an auto-incrementing versionName and integer versionCode."""
-    base_version = os.getenv("APP_BASE_VERSION", "17.0").strip()
+    base_version = os.getenv("APP_BASE_VERSION", "17.1").strip()
     run_number_raw = os.getenv("GITHUB_RUN_NUMBER", "").strip()
 
     if run_number_raw.isdigit():
@@ -128,23 +128,24 @@ def patch_p4a_no_isolation() -> None:
 
 
 def prepare_app_sources() -> Path:
-    """Stage server.py and any optional assets into a clean private directory."""
-    server_file = ROOT_DIR / "server.py"
-
-    if not server_file.exists():
-        raise FileNotFoundError("server.py was not found in the repository root.")
+    """Stage server.py, host.html, index.html, and assets into a clean private directory."""
+    required_files = ["server.py", "host.html", "index.html"]
+    for fname in required_files:
+        if not (ROOT_DIR / fname).exists():
+            raise FileNotFoundError(f"{fname} was not found in the repository root.")
 
     if STAGING_DIR.exists():
         shutil.rmtree(STAGING_DIR)
     STAGING_DIR.mkdir(parents=True)
 
-    shutil.copy2(server_file, STAGING_DIR / "server.py")
+    for fname in required_files:
+        shutil.copy2(ROOT_DIR / fname, STAGING_DIR / fname)
 
     main_file = ROOT_DIR / "main.py"
     if main_file.exists():
         shutil.copy2(main_file, STAGING_DIR / "main.py")
     else:
-        shutil.copy2(server_file, STAGING_DIR / "main.py")
+        shutil.copy2(ROOT_DIR / "server.py", STAGING_DIR / "main.py")
 
     for folder_name in ("static", "templates", "assets"):
         src_folder = ROOT_DIR / folder_name
@@ -154,7 +155,7 @@ def prepare_app_sources() -> Path:
     icon_names = {"icon.png", "app_icon.png", "logo.png", "icon.jpg", "icon.jpeg"}
     for ext in ("*.html", "*.css", "*.js", "*.json", "*.png", "*.jpg", "*.ico"):
         for asset in ROOT_DIR.glob(ext):
-            if asset.name.lower() not in icon_names:
+            if asset.name.lower() not in icon_names and not (STAGING_DIR / asset.name).exists():
                 shutil.copy2(asset, STAGING_DIR / asset.name)
 
     return STAGING_DIR
@@ -177,7 +178,6 @@ def build_apk(
             old_apk.unlink()
 
     app_port = os.getenv("APP_PORT", "5000").strip()
-    # server.py requires qrcode and pyjnius (for Android WakeLock, WifiLock, Storage Permissions, and WebView)
     requirements = os.getenv(
         "P4A_REQUIREMENTS",
         "python3==3.11.6,hostpython3==3.11.6,pyjnius,qrcode",
