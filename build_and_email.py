@@ -20,7 +20,7 @@ DIST_NAME = "familyhomeshare"
 
 def resolve_version() -> tuple[str, int]:
     """Generate an auto-incrementing versionName and integer versionCode."""
-    base_version = os.getenv("APP_BASE_VERSION", "17.1").strip()
+    base_version = os.getenv("APP_BASE_VERSION", "17.2").strip()
     run_number_raw = os.getenv("GITHUB_RUN_NUMBER", "").strip()
 
     if run_number_raw.isdigit():
@@ -180,7 +180,7 @@ def build_apk(
     app_port = os.getenv("APP_PORT", "5000").strip()
     requirements = os.getenv(
         "P4A_REQUIREMENTS",
-        "python3==3.11.6,hostpython3==3.11.6,pyjnius,qrcode",
+        "python3==3.11.6,hostpython3==3.11.6,android,pyjnius,qrcode",
     )
 
     permissions = [
