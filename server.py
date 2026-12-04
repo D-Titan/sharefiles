@@ -36,20 +36,22 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def init_android_environment():
-    """Safely requests storage permissions & acquires WakeLock/WifiLock after Activity init."""
-    global ANDROID_WAKE_LOCK, ANDROID_WIFI_LOCK
+    """Safely requests storage permissions on Android without crashing background JNI threads."""
     if not IS_ANDROID:
         return
     try:
+        import jnius
+        if hasattr(jnius, "attach"):
+            jnius.attach()
         from jnius import autoclass
+
         PythonActivity = autoclass('org.kivy.android.PythonActivity')
-        Context = autoclass('android.content.Context')
         BuildVersion = autoclass('android.os.Build$VERSION')
         activity = PythonActivity.mActivity
         if activity is None:
             return
 
-        # 1. Request All Files Access on Android 11+ (API 30+) or Legacy Storage Permissions
+        # Request All Files Access on Android 11+ (API 30+)
         if BuildVersion.SDK_INT >= 30:
             Environment = autoclass('android.os.Environment')
             if not Environment.isExternalStorageManager():
@@ -65,26 +67,16 @@ def init_android_environment():
             request_permissions([
                 Permission.READ_EXTERNAL_STORAGE,
                 Permission.WRITE_EXTERNAL_STORAGE,
-                Permission.ACCESS_WIFI_STATE,
-                Permission.INTERNET,
-                Permission.WAKE_LOCK
             ])
-
-        # 2. Acquire CPU Partial WakeLock
-        PowerManager = autoclass('android.os.PowerManager')
-        pm = activity.getSystemService(Context.POWER_SERVICE)
-        ANDROID_WAKE_LOCK = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FamilyHomeShare:HotspotWakeLock")
-        if not ANDROID_WAKE_LOCK.isHeld():
-            ANDROID_WAKE_LOCK.acquire()
-
-        # 3. Acquire High-Performance Wi-Fi Lock
-        WifiManager = autoclass('android.net.wifi.WifiManager')
-        wm = activity.getApplicationContext().getSystemService(Context.WIFI_SERVICE)
-        ANDROID_WIFI_LOCK = wm.createWifiLock(3, "FamilyHomeShare:HotspotWifiLock")
-        if not ANDROID_WIFI_LOCK.isHeld():
-            ANDROID_WIFI_LOCK.acquire()
     except Exception as e:
-        print(f"[Android Init Note] {e}")
+        print(f"[Android Init Note] {e}", flush=True)
+    finally:
+        try:
+            import jnius
+            if hasattr(jnius, "detach"):
+                jnius.detach()
+        except Exception:
+            pass
 
 
 # --- SECURITY & STATE ---
@@ -910,11 +902,11 @@ def main():
     try:
         httpd = ThreadedFileServer(("0.0.0.0", PORT), SecureSPAHandler)
     except OSError as e:
-        print(f"[FATAL] Port {PORT} is occupied: {e}")
+        print(f"[FATAL] Port {PORT} is occupied: {e}", flush=True)
         return
 
-    # Delay Android Activity hooks slightly so p4a WebViewActivity finishes binding
-    threading.Timer(1.5, init_android_environment).start()
+    # Run permission check after WebViewActivity finishes loading the initial page
+    threading.Timer(2.5, init_android_environment).start()
 
     if not IS_ANDROID:
         import webbrowser
