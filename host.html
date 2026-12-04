@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Family Home Share - Host</title>
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        :root {
+            --bg: #f2f2f7; --surface: #ffffff; --text: #1d1d1f; --text-sec: #86868b;
+            --accent: #0071e3; --border: #e5e5ea; --hover: #f5f5f7; --danger: #ff3b30; --success: #34c759;
+            --warn: #ff9500; --chip-bg: #f2f3f7;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #000000; --surface: #1c1c1e; --text: #f5f5f7; --text-sec: #a1a1a6;
+                --accent: #2997ff; --border: #38383a; --hover: #2c2c2e; --chip-bg: #2c2c2e;
+            }
+        }
+        html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+        }
+        button, input, select { font-family: inherit; }
+
+        .app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+        .app-header { text-align: center; padding: max(20px, env(safe-area-inset-top)) 20px 10px; flex-shrink: 0; }
+        .app-header h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.4px; }
+        .conn-badge {
+            display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px;
+            font-weight: 600; color: var(--text-sec); background: var(--hover); padding: 5px 12px; border-radius: 20px;
+        }
+        .conn-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px rgba(52,199,89,0.15); flex-shrink: 0; }
+
+        .app-content { flex: 1; width: 100%; max-width: 600px; margin: 0 auto; padding: 4px 16px calc(90px + env(safe-area-inset-bottom)); min-width: 0; }
+        .view { display: none; }
+        .view.active { display: block; animation: fadeIn 0.35s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        .tab-bar {
+            position: fixed; bottom: 0; left: 0; right: 0; z-index: 50; display: flex; gap: 4px;
+            background: var(--surface); border-top: 1px solid var(--border);
+            padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+        }
+        .tab-item {
+            flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+            background: none; border: none; padding: 8px 4px; color: var(--text-sec);
+            font-size: 11px; font-weight: 600; border-radius: 14px; transition: transform 0.15s, color 0.15s;
+            cursor: pointer;
+        }
+        .tab-item svg { width: 22px; height: 22px; }
+        .tab-item.active { color: var(--accent); }
+        .tab-item:active { transform: scale(0.9); background: var(--hover); }
+
+        .card { background: var(--surface); border-radius: 20px; padding: 20px; border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0,0,0,0.05); min-width: 0; margin-bottom: 14px; }
+
+        .qr-wrap {
+            width: 210px; height: 210px; margin: 8px auto 14px; padding: 10px;
+            background: #ffffff; border-radius: 18px; border: 1px solid var(--border);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.06);
+        }
+        .qr-hint { text-align: center; font-size: 13px; color: var(--text-sec); font-weight: 500; margin: 0 0 14px; }
+
+        .url-box {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            background: var(--hover); border: 1px solid var(--border); border-radius: 14px;
+            padding: 10px 14px; margin-bottom: 12px;
+        }
+        .url-text { font-size: 13.5px; font-weight: 700; color: var(--accent); word-break: break-all; }
+        .btn-pill {
+            background: var(--accent); color: #fff; border: none; border-radius: 10px;
+            padding: 8px 13px; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+            transition: transform 0.15s;
+        }
+        .btn-pill:active { transform: scale(0.95); }
+
+        .meta-row {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px;
+        }
+        .meta-label { color: var(--text-sec); font-weight: 600; flex-shrink: 0; }
+        .meta-val { font-weight: 700; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        .ip-bar { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+        .ip-select {
+            flex: 1; background: var(--hover); color: var(--text); border: 1px solid var(--border);
+            border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; outline: none;
+        }
+        .icon-btn {
+            flex-shrink: 0; width: 42px; height: 42px; display: flex; align-items: center;
+            justify-content: center; background: var(--hover); border: 1px solid var(--border);
+            border-radius: 12px; color: var(--text); cursor: pointer;
+        }
+        .icon-btn svg { width: 18px; height: 18px; }
+        .icon-btn:active { transform: scale(0.92); }
+
+        .chips-scroll {
+            display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 8px;
+            scrollbar-width: none;
+        }
+        .chips-scroll::-webkit-scrollbar { display: none; }
+        .root-chip {
+            flex-shrink: 0; background: var(--surface); border: 1px solid var(--border);
+            color: var(--text); padding: 7px 13px; border-radius: 20px; font-size: 12.5px;
+            font-weight: 600; cursor: pointer; transition: background 0.15s;
+        }
+        .root-chip:active { background: var(--hover); transform: scale(0.96); }
+
+        .path-banner {
+            background: var(--hover); border-radius: 12px; padding: 10px 12px;
+            font-size: 12.5px; font-weight: 600; color: var(--text-sec);
+            word-break: break-all; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .btn-primary {
+            width: 100%; background: var(--accent); color: #fff; border: none;
+            padding: 14px; border-radius: 14px; font-size: 15px; font-weight: 700;
+            cursor: pointer; margin-bottom: 12px; transition: transform 0.15s;
+        }
+        .btn-primary:active { transform: scale(0.98); }
+
+        .file-list { background: var(--surface); border-radius: 18px; border: 1px solid var(--border); overflow: hidden; }
+        .file-row {
+            display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+            border-bottom: 1px solid var(--border); cursor: pointer;
+        }
+        .file-row:last-child { border-bottom: none; }
+        .file-row:active { background: var(--hover); }
+        .file-row-icon {
+            flex-shrink: 0; width: 40px; height: 40px; display: flex; align-items: center;
+            justify-content: center; background: var(--chip-bg); border-radius: 11px;
+        }
+        .file-row-icon svg { width: 22px; height: 22px; display: block; }
+        .file-row-info { flex: 1; min-width: 0; }
+        .file-row-name { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-row-size { font-size: 12px; color: var(--text-sec); margin-top: 2px; }
+        .empty { text-align: center; padding: 40px 20px; color: var(--text-sec); font-size: 14px; font-weight: 500; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="app-header">
+        <h1>Family Home Share</h1>
+        <div class="conn-badge"><span class="dot"></span> Host Server Active &bull; Zero Mobile Data</div>
+    </div>
+
+    <div class="app-content">
+        <div id="view-dashboard" class="view active">
+            <div class="card">
+                <div id="qr-container" class="qr-wrap"></div>
+                <p class="qr-hint">Connect other phone to your Hotspot / Wi-Fi &amp; scan</p>
+
+                <div class="url-box">
+                    <span class="url-text" id="receiver-url">Loading...</span>
+                    <button class="btn-pill" onclick="copyReceiverUrl()" id="copy-btn">Copy</button>
+                </div>
+
+                <div style="margin-bottom: 10px;">
+                    <div class="meta-label" style="margin-bottom: 4px; font-size: 12px;">Active Hotspot / Wi-Fi IP (Tap refresh after turning on Hotspot):</div>
+                    <div class="ip-bar">
+                        <select id="ip-select" class="ip-select" onchange="onSelectIp(this.value)"></select>
+                        <button class="icon-btn" onclick="refreshHostStatus()" title="Refresh Hotspot IP">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M20 4v5h-5"/><path d="M4 12a8 8 0 0 1 13.7-5.6L20 9"/>
+                                <path d="M4 20v-5h5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 15"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="meta-row">
+                    <span class="meta-label">Shared Folder</span>
+                    <span class="meta-val" id="shared-folder-label">...</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label">Indexed Files</span>
+                    <span class="meta-val" id="host-index-label">...</span>
+                </div>
+            </div>
+
+            <button class="btn-primary" onclick="switchHostTab('folder')">Change Shared Folder</button>
+        </div>
+
+        <div id="view-folder" class="view">
+            <div class="chips-scroll" id="quick-roots"></div>
+
+            <div class="path-banner">
+                <span id="picker-current-path" style="flex:1;">/</span>
+            </div>
+
+            <button class="btn-primary" onclick="confirmShareCurrentFolder()">Share THIS Folder</button>
+
+            <div class="file-list" id="dir-list">
+                <div class="empty">Loading folders...</div>
+            </div>
+        </div>
+    </div>
+
+    <nav class="tab-bar">
+        <button class="tab-item active" id="tab-dashboard" onclick="switchHostTab('dashboard')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                <rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 19h2v2h-2zM19 14h2v2h-2z"/>
+            </svg>
+            Host QR
+        </button>
+        <button class="tab-item" id="tab-folder" onclick="switchHostTab('folder')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7.5C3 6.12 4.12 5 5.5 5h3.67c.53 0 1.04.21 1.41.59l1.12 1.12c.38.38.89.59 1.42.59H18.5c1.38 0 2.5 1.12 2.5 2.5v6.7c0 1.38-1.12 2.5-2.5 2.5h-13C4.12 19 3 17.88 3 16.5V7.5z"/>
+            </svg>
+            Shared Folder
+        </button>
+        <button class="tab-item" onclick="openReceiverView()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4M12 4L7.5 8.5M12 4L16.5 8.5"/>
+                <path d="M4 15V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V15"/>
+            </svg>
+            Send / Receive
+        </button>
+    </nav>
+</div>
+
+<script>
+    const HOST_TOKEN = '__HOST_TOKEN__';
+    const FOLDER_ICON = '__FOLDER_ICON__';
+    let browsingPath = '';
+    let currentReceiverUrl = '';
+    let hostWakeLock = null;
+
+    async function keepHostAwake() {
+        try {
+            if ('wakeLock' in navigator && !hostWakeLock) {
+                hostWakeLock = await navigator.wakeLock.request('screen');
+            }
+        } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') keepHostAwake();
+    });
+    keepHostAwake();
+
+    function switchHostTab(tab) {
+        document.getElementById('tab-dashboard').classList.toggle('active', tab === 'dashboard');
+        document.getElementById('tab-folder').classList.toggle('active', tab === 'folder');
+        document.getElementById('view-dashboard').classList.toggle('active', tab === 'dashboard');
+        document.getElementById('view-folder').classList.toggle('active', tab === 'folder');
+        if (tab === 'folder') {
+            browseDir(browsingPath);
+        } else {
+            refreshHostStatus();
+        }
+    }
+
+    async function refreshHostStatus(preferredIp = '') {
+        try {
+            const url = `/api/host/status?ht=${encodeURIComponent(HOST_TOKEN)}` +
+                        (preferredIp ? `&ip=${encodeURIComponent(preferredIp)}` : '');
+            const res = await fetch(url);
+            const data = await res.json();
+
+            currentReceiverUrl = data.receiver_url;
+            document.getElementById('receiver-url').textContent = data.receiver_url;
+            document.getElementById('qr-container').innerHTML = data.qr_svg;
+            document.getElementById('shared-folder-label').textContent = data.shared_root;
+            browsingPath = browsingPath || data.shared_root;
+
+            const idxText = data.index.building
+                ? `Indexing... (${data.index.count} files)`
+                : `${data.index.count} files ready`;
+            document.getElementById('host-index-label').textContent = idxText;
+
+            const sel = document.getElementById('ip-select');
+            sel.innerHTML = data.ips.map(ip =>
+                `<option value="${ip}" ${ip === data.active_ip ? 'selected' : ''}>${ip}</option>`
+            ).join('');
+
+            const rootsEl = document.getElementById('quick-roots');
+            if (!rootsEl.innerHTML && data.quick_roots) {
+                rootsEl.innerHTML = data.quick_roots.map(r =>
+                    `<button class="root-chip" onclick="browseDir('${r.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">${r.label}</button>`
+                ).join('');
+            }
+        } catch (e) {}
+    }
+
+    function onSelectIp(ip) {
+        refreshHostStatus(ip);
+    }
+
+    function copyReceiverUrl() {
+        if (!currentReceiverUrl) return;
+        navigator.clipboard?.writeText(currentReceiverUrl);
+        const btn = document.getElementById('copy-btn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+    }
+
+    async function browseDir(path) {
+        try {
+            const res = await fetch(`/api/host/browse_dirs?ht=${encodeURIComponent(HOST_TOKEN)}&path=${encodeURIComponent(path || '')}`);
+            const data = await res.json();
+            browsingPath = data.current;
+            document.getElementById('picker-current-path').textContent = data.current;
+
+            let html = '';
+            if (data.parent && data.parent !== data.current) {
+                const escParent = data.parent.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                html += `
+                    <div class="file-row" onclick="browseDir('${escParent}')">
+                        <div class="file-row-icon">${FOLDER_ICON}</div>
+                        <div class="file-row-info">
+                            <div class="file-row-name">.. (Go Up One Folder)</div>
+                            <div class="file-row-size">${data.parent}</div>
+                        </div>
+                    </div>`;
+            }
+            if (!data.dirs.length && !html) {
+                html = '<div class="empty">No subfolders inside this folder</div>';
+            } else {
+                html += data.dirs.map(d => {
+                    const escPath = d.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                    return `
+                        <div class="file-row" onclick="browseDir('${escPath}')">
+                            <div class="file-row-icon">${FOLDER_ICON}</div>
+                            <div class="file-row-info">
+                                <div class="file-row-name">${d.name}</div>
+                                <div class="file-row-size">Tap to open subfolder</div>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+            document.getElementById('dir-list').innerHTML = html;
+        } catch (e) {}
+    }
+
+    async function confirmShareCurrentFolder() {
+        if (!browsingPath) return;
+        try {
+            await fetch(`/api/host/set_folder?ht=${encodeURIComponent(HOST_TOKEN)}&path=${encodeURIComponent(browsingPath)}`, {
+                method: 'POST'
+            });
+            switchHostTab('dashboard');
+        } catch (e) {}
+    }
+
+    function openReceiverView() {
+        if (currentReceiverUrl) {
+            window.location.href = `/?t=${encodeURIComponent(currentReceiverUrl.split('?t=')[1] || '')}`;
+        }
+    }
+
+    refreshHostStatus();
+    setInterval(() => refreshHostStatus(), 3000);
+</script>
+</body>
+</html>
